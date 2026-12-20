@@ -85,6 +85,8 @@ body,button,input,select,textarea,.wrap,.card,.qcard{font-family:var(--oe-font)!
 .cprow-t{flex:1;min-width:0}.cprow-t b{display:block;overflow-wrap:anywhere}.cprow .meter{margin-top:4px}.cprow .meter i{background:linear-gradient(90deg,var(--pc),var(--pc2))}
 .cprow .btn{background:linear-gradient(135deg,var(--pc),var(--pc2));border:0;color:#fff}
 .sect-prac{background:linear-gradient(135deg,#fff4d6,#ffe0b2);border-color:#f2b35a}.sect-prac i{background:linear-gradient(135deg,#ffb347,#ff7a59)!important;color:#fff}.sect-prac.on{background:linear-gradient(135deg,#ffd27a,#ffab5e);box-shadow:0 0 0 3px rgba(242,165,22,.3)}
+.oe-lock{background:linear-gradient(90deg,#fff3d1,#ffe2b8);border:1px solid #f2c27a;position:fixed;left:10px;right:10px;bottom:16px;z-index:14;border-radius:16px;box-shadow:0 10px 30px rgba(120,70,0,.25);max-width:760px;margin:0 auto}.oe-lock .wrap{padding-left:14px;padding-right:14px}body.has-bot .oe-lock{bottom:calc(70px + env(safe-area-inset-bottom))}body:has(.oe-lock){padding-bottom:110px}@media(max-width:600px){.oe-lock-t small{display:none}.oe-lock-in{padding-top:6px;padding-bottom:6px}}.oe-lock-in{display:flex;align-items:center;gap:10px;padding-top:9px;padding-bottom:9px;flex-wrap:wrap}.oe-lock-i{font-size:24px}.oe-lock-t{flex:1;min-width:180px}.oe-lock-t b{display:block;color:#7a4b00}.oe-lock-t small{color:#8a5a00;font-size:13px}
+.qfx-row{margin:-6px 0 10px}.qfx{border:1px dashed #b9a3e8;background:#f6f2ff;color:#5b3aa0;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;cursor:pointer;min-height:32px}.qfx:disabled{opacity:.6}.qfx-ok{background:#f3eeff;border-left:4px solid #7c3aed;border-radius:0 10px 10px 0;padding:8px 12px;font-size:15px;color:#3d2a7a;white-space:pre-wrap}.qfx-ok.good{background:#eaf7ee;border-left-color:#1f9d55;color:#1f5f3a}
 </style>
 <style>
 /*
@@ -797,7 +799,7 @@ return net().catch(e => { if (hit) return hit.r; throw e; });
 }
 function apiWho() { let pw = ''; try { pw = PW || ''; } catch (e) {} if (pw) return { pw }; try { const m = getMe(); return m && m.roll && m.token ? { a: { r: m.roll, t: m.token } } : {}; } catch (e) { return {}; } }
 function api0(fn, ...args) {
-return _api(fn, ...args).catch(e => { if (e && /blocked by your teacher|block করে রেখেছেন|blocked this roll|teacher has blocked/i.test(e.message || '')) triggerBlock(); throw e; });
+return _api(fn, ...args).catch(e => { const msg = (e && e.message) || ''; if (/blocked by your teacher|block করে রেখেছেন|blocked this roll|teacher has blocked/i.test(msg)) triggerBlock(); else if (LOCK_RE.test(msg)) { try { const me = getMe(); if (me.status === 'ok' && /অপেক্ষায়/.test(msg)) { me.status = 'pending'; setMe(me); } paintLock(NAV_ON); showLock(msg); } catch (x) {} } throw e; });
 }
 function _api(fn, ...args) {
 if (LIVE || REMOTE) {
@@ -864,6 +866,7 @@ gbDelete: (pw, id) => { const d = auth(pw); d.books = d.books.filter(x => x.id !
 gbClearPart: (pw, id, i) => { const d = auth(pw); const b = d.books.find(x => x.id === id); d.qb = (d.qb || []).filter(q => !(q.book === id && q.src === 'book:' + i)); delete b.done[i]; save(d); return true; },
 gbPartAI: (pw, id, i, per) => { const d = auth(pw); if (!d.aiKey) throw new Error('আগে "🤖 AI" ট্যাবে Gemini key দিন।'); const b = d.books.find(x => x.id === id); d.qb = d.qb || []; let n = 0; const chs = []; [1, 2].forEach(k => { const ch = i * 2 + k, name = 'ডেমো অধ্যায় ' + ch, sj = b.subj && b.subj !== 'mixed' ? b.subj : (k === 1 ? 'physics' : 'chemistry'); chs.push(ch + '. ' + name); for (let j = 0; j < Math.min(per || 8, 4); j++) { d.qb.push({ id: Math.random().toString(36).slice(2, 10), section: b.section, subj: sj, ch: String(ch), board: '', year: '', q: name + ' এর প্রশ্ন ' + (j + 1) + '?', opts: ['ক', 'খ', 'গ', 'ঘ'], correct: j % 4, exp: 'ডেমো ব্যাখ্যা', src: 'book:' + i, book: id, chname: name }); n++; } }); b.done[i] = (b.done[i] || 0) + n; save(d); return { added: n, chapters: chs }; },
 qbCounts: () => { const d = load(), c = {}; (d.qb || []).forEach(q => { const k = q.section + '|' + q.subj; c[k] = (c[k] || 0) + 1; }); (d.pdfs || []).forEach(p => { if ((p.qs || []).length) { const k = p.section + '|' + p.subj; c[k] = (c[k] || 0) + p.qs.length; } }); return c; },
+qFix: (id, q) => ({ wrong: false, problem: '', q: '' }),
 qbList: (sec, sub) => { const d = load(); if (d.flags && d.flags.qbOn === false) throw new Error('প্রশ্ন ব্যাংক এখন বন্ধ আছে।'); const own = (d.qb || []).filter(q => (!sec || q.section === sec) && (!sub || q.subj === sub)).map(q => q.book ? Object.assign({}, q, { src: 'book', from: ((d.books || []).find(b => b.id === q.book) || {}).title + ' · ' + q.chname }) : q), seen = new Set(own.map(q => q.q.trim())); return own.concat([].concat(...(d.pdfs || []).filter(p => (!sec || p.section === sec) && (!sub || p.subj === sub)).map(p => (p.qs || []).map((q, i) => ({ id: 'p:' + p.id + ':' + i, section: p.section, subj: p.subj, ch: (examChap(p) || {}).n != null ? String(examChap(p).n) : '', board: '', year: '', q: q.q, opts: q.opts, correct: q.correct, exp: q.exp || '', src: 'pdf', from: p.title })))).filter(q => !seen.has(q.q.trim()))); },
 qbAdd: (pw, m, qs) => { const d = auth(pw); d.qb = d.qb || []; const ok = (qs || []).filter(q => q.q && (q.opts || []).length >= 2); if (!ok.length) throw new Error('কোনো সঠিক MCQ পাওয়া যায়নি।'); const mc = /^\d{1,2}$/.test(String(m.chapter || '')) ? String(m.chapter) : ''; const norm = s => String(s || '').replace(/[০-৯]/g, x => '০১২৩৪৫৬৭৮৯'.indexOf(x)).toLowerCase().replace(/[^a-z0-9ঀ-৿]+/g, '').slice(0, 160); const seen = {}; d.qb.forEach(r => seen[norm(r.q)] = 1); let added = 0; ok.forEach(q => { const fp = norm(q.q); if (!fp || seen[fp]) return; seen[fp] = 1; let qc = /^\d{1,2}$/.test(String(q.ch || '')) ? String(q.ch) : ''; if (!qc) { const mm = norm(q.q) && String(q.q).replace(/[০-৯]/g, x => '০১২৩৪৫৬৭৮৯'.indexOf(x)).match(/(?:chapter|chap|ch|unit|lesson|অধ্যায়|অধ্যায়|অঃ|পাঠ|ইউনিট)\s*[-:.#]?\s*(\d{1,2})/i); qc = mm ? String(Number(mm[1])) : ''; } d.qb.push({ id: Math.random().toString(36).slice(2, 10), section: m.section || '', subj: m.subj || '', ch: qc || mc, chname: q.chname || '', board: m.board || '', year: m.year || '', q: q.q, opts: q.opts, correct: Number(q.correct) || 0, exp: q.exp || '', src: m.src || 'teacher' }); added++; }); save(d); return { added, skipped: ok.length - added }; },
 qbDelete: (pw, ids) => { const d = auth(pw); const n = (d.qb || []).length; d.qb = (d.qb || []).filter(q => !ids.includes(q.id)); save(d); return n - d.qb.length; },
@@ -1126,7 +1129,7 @@ const bootP = (window.__BOOT ? Promise.resolve(window.__BOOT) : api('boot')).the
 if (b && b.site) {
 const wasGate = !!(SITE.flags && SITE.flags.approval);
 SITE = Object.assign(SITE, b.site); applySite(); store.set('site', b.site);
-if (!wasGate && b.site.flags && b.site.flags.approval && !firstHome && typeof mode !== 'undefined' && mode === 'student' && !cleanupExam && !gateOK() && !['profile', 'guardian', 'teacher'].includes(NAV_ON)) gatePage(NAV_ON);
+if (!wasGate && b.site.flags && b.site.flags.approval && !firstHome && typeof mode !== 'undefined' && mode === 'student' && !cleanupExam && !gateOK()) paintLock();
 }
 if (b && b.exams) { BOOT_EXAMS = b.exams; BOOT_AT = Date.now(); store.set('exams', b.exams); }
 }).catch(() => {});
@@ -1242,6 +1245,28 @@ const me = getMe(); if (!me.roll || !me.token) return me;
 try { const r = await api('checkStudent', me.roll, me.token); me.status = r.status || 'ok'; setMe(me); } catch (e) { if (/block/i.test(e.message)) { me.status = 'blocked'; setMe(me); } }
 return getMe();
 }
+/* not approved yet: every page and feature can be SEEN, but using one shows a friendly lock (the server also refuses the data) */
+const LOCK_RE = /অনুমোদনের অপেক্ষায়|প্রোফাইল বানাও। শিক্ষক Accept|প্রোফাইলে আবার লগইন|গ্রহণ করেননি|শুধু প্রোফাইল-করা/;
+function paintLock(k) {
+let el = document.getElementById('oeLock');
+const show = typeof mode !== 'undefined' && mode === 'student' && F().approval && !gateOK() && k !== 'teacher' && k !== 'guardian';
+if (!show) { if (el) el.remove(); return; }
+const me = getMe(), pending = me.profile && me.token && me.status === 'pending', rej = me.status === 'rejected';
+if (!el) { el = document.createElement('div'); el.id = 'oeLock'; el.className = 'oe-lock'; const a = document.getElementById('app'); a.parentNode.insertBefore(el, a); }
+el.innerHTML = '<div class="wrap oe-lock-in"><span class="oe-lock-i">🔒</span><span class="oe-lock-t"><b>' + (rej ? 'প্রোফাইল গ্রহণ করা হয়নি' : pending ? 'শিক্ষকের অনুমোদনের অপেক্ষায়' : 'আগে প্রোফাইল বানাও') + '</b><small>সব কিছু দেখতে পারবে, কিন্তু শিক্ষক Accept করার পর ব্যবহার করতে পারবে।</small></span>' +
+(pending || rej ? '<button class="btn sm light" id="oeLockR">🔄 চেক করো</button>' : '<button class="btn sm warm" id="oeLockP">👤 প্রোফাইল</button>') + '</div>';
+const r = el.querySelector('#oeLockR'); if (r) r.onclick = async () => { r.disabled = true; r.textContent = '⏳…'; const m = await gateRefresh(); if (gateOK()) { confetti(); toast('🎉 শিক্ষক Accept করেছেন! স্বাগতম, ' + (m.name || '')); paintLock(); } else { r.disabled = false; r.textContent = '🔄 চেক করো'; toast('এখনো অনুমোদন হয়নি'); } };
+const p = el.querySelector('#oeLockP'); if (p) p.onclick = () => navGo('profile');
+}
+let LOCK_AT = 0;
+function showLock(msg) {
+if (Date.now() - LOCK_AT < 1500 || document.querySelector('.modal')) return; LOCK_AT = Date.now();
+const me = getMe(), needP = !(me.profile && me.token);
+const m = modal('<div style="text-align:center"><div style="font-size:52px;line-height:1">🔒</div><h3 style="margin:8px 0 6px">' + (needP ? 'আগে প্রোফাইল বানাও' : 'শিক্ষকের অনুমোদনের অপেক্ষায়') + '</h3><p class="small mute" style="margin:0 0 14px">' + esc(msg || 'এটা ব্যবহার করতে শিক্ষকের অনুমতি লাগবে।') + '</p><div class="row" style="justify-content:center;gap:8px">' + (needP ? '<button class="btn warm" id="lkP">👤 প্রোফাইল বানাও</button>' : '<button class="btn" id="lkR">🔄 আবার চেক করো</button>') + '<button class="btn ghost" id="lkN">ঠিক আছে</button></div></div>');
+m.querySelector('#lkN').onclick = closeModal;
+const p = m.querySelector('#lkP'); if (p) p.onclick = () => { closeModal(); navGo('profile'); };
+const r = m.querySelector('#lkR'); if (r) r.onclick = async () => { r.disabled = true; await gateRefresh(); closeModal(); if (gateOK()) { confetti(); toast('🎉 শিক্ষক Accept করেছেন!'); paintLock(); navGo(NAV_ON || 'home'); } else toast('এখনো অনুমোদন হয়নি'); };
+}
 async function gatePage(from) {
 stopTimer(); paintNav(from || 'home');
 let me = getMe();
@@ -1261,7 +1286,7 @@ function navGo(k) {
 if (cleanupExam) { toast('আগে পরীক্ষা জমা দাও'); return; }
 closeModal();
 if (BLOCKED && k !== 'teacher') { blockPage(); return; }
-if (!gateOK() && !['profile', 'guardian', 'teacher'].includes(k)) { gatePage(k); return; }
+paintLock(k);
 ({ home: studentHome, pdf: pdfLibrary, ai: aiChat, teacher: teacherPage, profile: studentProfile, course: coursePage, english: englishPage, study: studyPage, memo: memoPage, guardian: guardianPage, chat: openChat, practice: practicePage, contact: contactTeacher, qbank: qbankPage })[k]();
 }
 /* ---------- student fully blocked: the teacher has blocked this roll, so the whole app is locked (not only exams) ---------- */
@@ -1413,7 +1438,7 @@ const m = modal('<h3>' + esc(x.title) + '</h3><p class="mute">' + x.count + ' qu
 m.querySelector('#no').onclick = closeModal;
 m.querySelector('#go').onclick = async ev => {
 ev.target.disabled = true;
-try { const ok = await api('checkStudent', me.roll, me.token || ''); closeModal(); if (F().approval && ok.status && ok.status !== 'ok') { const m2 = getMe(); m2.status = ok.status; setMe(m2); return gatePage('home'); } takeExam(x.id, ok.name || me.name, me.roll); }
+try { const ok = await api('checkStudent', me.roll, me.token || ''); closeModal(); if (F().approval && ok.status && ok.status !== 'ok') { const m2 = getMe(); m2.status = ok.status; setMe(m2); paintLock(NAV_ON); return showLock(ok.status === 'rejected' ? 'শিক্ষক তোমার প্রোফাইল গ্রহণ করেননি।' : 'শিক্ষক Accept করলেই পরীক্ষা দিতে পারবে।'); } takeExam(x.id, ok.name || me.name, me.roll); }
 catch (er) { closeModal(); const mm = modal('<h3>পরীক্ষা দেওয়া যাচ্ছে না</h3><p class="notice err">' + esc(er.message) + '</p><div class="row"><button class="btn" id="pp">প্রোফাইল / লগইন</button><button class="btn ghost" id="no">Close</button></div>'); mm.querySelector('#no').onclick = closeModal; mm.querySelector('#pp').onclick = () => { closeModal(); studentProfile(); }; }
 };
 }
@@ -1421,7 +1446,6 @@ catch (er) { closeModal(); const mm = modal('<h3>পরীক্ষা দেও
 async function examSectionPage(sec) {
 sec = secKey(sec);
 stopTimer(); await siteReady; paintNav('home');
-if (!gateOK()) return gatePage('home');
 const sl = secLabel(sec), sic = (SECTIONS.find(([k]) => k === sec) || ['', '📝'])[1];
 hero(sic + ' ' + sl + ' পরীক্ষা', sl + ' এর সব চলমান পরীক্ষা বিষয় অনুযায়ী সাজানো আছে। বিষয় বা অধ্যায় বেছে পরীক্ষা দাও।', true);
 app.innerHTML = '<div class="lift"><div class="crumb"><button class="crumb-b" data-home="1">🏠 হোম</button><span class="crumb-s">›</span><span class="crumb-c">' + esc(sl) + '</span></div><div class="card"><div class="empty">Loading…</div></div></div>';
@@ -1694,7 +1718,7 @@ async function fillStudyCheckin(me) {
 async function studentHome() {
 stopTimer();
 await siteReady; paintNav('home');
-if (!gateOK()) return gatePage('home');
+paintLock('home');
 const tc = SITE.name ? '<div class="tcard">' + photoHtml() + '<div><div class="who-n">' + esc(SITE.name) + '</div><div class="who-r">' + esc([SITE.role, SITE.org].filter(Boolean).join(' · ')) + '</div>' + (SITE.education ? '<div class="who-e">🎓 ' + esc(SITE.education.split('\n').filter(Boolean).join(' · ')) + '</div>' : '') + '</div></div>' : '';
 hero('পরীক্ষা দাও, ফল জানো সাথে সাথে', 'অনলাইন MCQ ও লিখিত পরীক্ষা। পরীক্ষা শেষে সঠিক উত্তর আর ব্যাখ্যা দেখতে পারবে। Choose your exam below and answer before the time runs out.', SITE.photo ? 'photo' : true, tc);
 app.innerHTML = '<div class="lift"><div class="card"><div class="empty">Loading exams…</div></div></div>';
@@ -1776,7 +1800,6 @@ document.getElementById('examBox').onclick = e => { const b = e.target.closest('
 }
 async function examsPage() {
 stopTimer(); await siteReady; paintNav('home');
-if (!gateOK()) return gatePage('home');
 hero('📝 চলমান পরীক্ষা', 'তোমার জন্য খোলা সব MCQ ও লিখিত পরীক্ষা। নিচ থেকে বেছে নিয়ে শুরু করো।', false);
 app.innerHTML = '<div class="lift"><div class="card"><div class="empty">Loading exams…</div></div></div>';
 let exams;
@@ -1879,13 +1902,13 @@ const v = id => document.getElementById(id).value.trim();
 const p = { name: v('pName'), roll: v('pRoll'), cls: v('pCls'), school: v('pSchool'), phone: v('pPhone'), gname: v('pGName'), gphone: v('pGPhone'), gemail: v('pGEmail'), pin: document.getElementById('pPin').value };
 if (!p.name || !p.roll) { er.textContent = 'নাম আর রোল লেখো।'; er.classList.remove('hide'); return; }
 btn.disabled = true;
-try { const r = await api('saveProfile', p); setMe(Object.assign({}, r, { profile: true })); toast('প্রোফাইল Save হয়েছে ✓'); if (!gateOK()) return gatePage('home'); studentProfile(); }
+try { const r = await api('saveProfile', p); setMe(Object.assign({}, r, { profile: true })); toast('প্রোফাইল Save হয়েছে ✓'); paintLock('profile'); studentProfile(); }
 catch (e) { er.textContent = e.message; er.classList.remove('hide'); btn.disabled = false; }
 };
 const lg = document.getElementById('lgF');
 if (lg) lg.onsubmit = async ev => {
 ev.preventDefault(); const er = document.getElementById('lErr'), btn = ev.target.querySelector('button'); er.classList.add('hide'); btn.disabled = true;
-try { const r = await api('loadProfile', document.getElementById('lRoll').value.trim(), document.getElementById('lPin').value); setMe(Object.assign({}, r, { profile: true })); toast('স্বাগতম, ' + r.name); if (!gateOK()) return gatePage('home'); studentProfile(); }
+try { const r = await api('loadProfile', document.getElementById('lRoll').value.trim(), document.getElementById('lPin').value); setMe(Object.assign({}, r, { profile: true })); toast('স্বাগতম, ' + r.name); paintLock('profile'); studentProfile(); }
 catch (e) { er.textContent = e.message; er.classList.remove('hide'); btn.disabled = false; }
 };
 const aiBox = document.getElementById('aiBox');
@@ -1917,7 +1940,7 @@ bar.innerHTML = '<div class="wrap"><div><b>' + esc(ex.title) + '</b><div class="
 document.querySelector('.top').after(bar); showNav(false);
 cleanupExam = () => { sent = true; document.removeEventListener('visibilitychange', onVis); app.removeEventListener('click', onClick); app.removeEventListener('input', onInput); };
 
-app.innerHTML = '<div class="paper"><div class="notice" style="margin-bottom:16px">Stay on this page until you submit. Leaving the exam page is recorded for your teacher.</div>' + (ex.lock ? '<div class="notice" style="margin-bottom:16px;background:var(--blankbg);color:var(--blank)">🔒 সাবধানে উত্তর দাও: একবার কোনো অপশনে টিক দিলে সেটা আর বদলানো যাবে না।</div>' : '') + (ex.neg > 0 ? '<div class="notice err" style="margin-bottom:16px">⚠ প্রতিটি ভুল MCQ উত্তরে ' + num(ex.neg) + ' মার্ক কাটা যাবে। নিশ্চিত না হলে খালি রাখো।</div>' : '') + st.order.map((i, pos) => [ex.questions[i], i, pos]).map(([q, i, pos]) => '<div class="q" id="q' + i + '"><div class="num">Question ' + (pos + 1) + ' of ' + ex.questions.length + ' · ' + num(qMarks(q)) + (qMarks(q) === 1 ? ' mark' : ' marks') + (isW(q) ? ' · written' : '') + '</div><div class="txt">' + esc(q.q) + '</div>' +
+app.innerHTML = '<div class="paper"><div class="notice" style="margin-bottom:16px">Stay on this page until you submit. Leaving the exam page is recorded for your teacher.</div>' + (ex.lock ? '<div class="notice" style="margin-bottom:16px;background:var(--blankbg);color:var(--blank)">🔒 সাবধানে উত্তর দাও: একবার কোনো অপশনে টিক দিলে সেটা আর বদলানো যাবে না।</div>' : '') + (ex.neg > 0 ? '<div class="notice err" style="margin-bottom:16px">⚠ প্রতিটি ভুল MCQ উত্তরে ' + num(ex.neg) + ' মার্ক কাটা যাবে। নিশ্চিত না হলে খালি রাখো।</div>' : '') + st.order.map((i, pos) => [ex.questions[i], i, pos]).map(([q, i, pos]) => '<div class="q" id="q' + i + '"><div class="num">Question ' + (pos + 1) + ' of ' + ex.questions.length + ' · ' + num(qMarks(q)) + (qMarks(q) === 1 ? ' mark' : ' marks') + (isW(q) ? ' · written' : '') + '</div><div class="txt">' + esc(q.q) + '</div>' + (SITE.aiOn && !isW(q) ? '<div class="qfx-row"><button type="button" class="qfx" data-qf="' + i + '">🤖 প্রশ্ন ভুল মনে হচ্ছে?</button><div class="qfx-out" id="qfx' + i + '"></div></div>' : '') +
 (isW(q) ? '<textarea class="wans" data-w="' + i + '" placeholder="Write your answer here">' + esc(st.ans[i] || '') + '</textarea>'
 : st.opt[i].map((j, k) => '<button class="opt" data-q="' + i + '" data-o="' + j + '"><span class="bub">' + LETTERS[k] + '</span><span>' + esc(q.opts[j]) + '</span></button>').join('')) + '</div>').join('') +
 '<div class="card"><h3>Done?</h3><div class="dots" id="dots"></div><button class="btn warm" id="submit" style="width:100%">Submit answers</button></div></div>';
@@ -1930,6 +1953,12 @@ app.querySelectorAll('.opt').forEach(b => { b.classList.toggle('sel', st.ans[b.d
 document.getElementById('dots').innerHTML = st.order.map((i, pos) => '<button class="dot' + (answered(i) ? ' done' : '') + '" data-go="' + i + '" aria-label="Go to question ' + (pos + 1) + '">' + (pos + 1) + '</button>').join('');
 }
 function onClick(e) {
+// 🤖 "question looks wrong?": AI shows only the corrected QUESTION, never the answer or a hint
+const qf = e.target.closest('[data-qf]');
+if (qf && !sent) { const i = +qf.dataset.qf, q = ex.questions[i], out = document.getElementById('qfx' + i); const me = getMe(); qf.disabled = true; qf.textContent = '⏳ AI দেখছে…';
+api('qFix', ex.practice ? '' : (ex.id || ''), q.q, q.opts || [], me.roll || roll || '', me.token || '').then(r => {
+qf.remove(); out.innerHTML = r && r.wrong ? (r.q ? '<div class="qfx-ok"><b>🤖 সঠিক প্রশ্ন:</b> ' + esc(r.q) + '</div>' : '<div class="qfx-ok">🤖 প্রশ্নে ভুল আছে মনে হচ্ছে। শিক্ষককে জানানো হয়েছে।</div>') + (r.problem ? '<div class="small mute">' + esc(r.problem) + '</div>' : '') : '<div class="qfx-ok good">✓ AI দেখেছে: প্রশ্নটা ঠিক আছে।</div>';
+}).catch(er => { qf.disabled = false; qf.textContent = '🤖 প্রশ্ন ভুল মনে হচ্ছে?'; toast(er.message); }); return; }
 const o = e.target.closest('.opt[data-q]');
 if (o && !sent) {
 if (ex.lock && st.ans[o.dataset.q] != null) { if (st.ans[o.dataset.q] !== Number(o.dataset.o)) toast('🔒 একবার উত্তর দিলে আর বদলানো যাবে না'); return; }
@@ -2258,12 +2287,15 @@ const d = document.createElement('textarea'); d.innerHTML = txt; txt = d.value;
 return txt.replace(/\n{3,}/g, '\n\n');
 }
 // a qbAdd result may be a number (old) or {added, skipped} (with dedupe)
+// ids of the questions just uploaded → AI checks and fixes only those, by itself
+let QB_NEW = [];
+const qbNewIds = r => { if (r && Array.isArray(r.ids)) QB_NEW = QB_NEW.concat(r.ids).slice(-600); };
 const qbAddedN = r => (r && typeof r === 'object') ? (r.added || 0) : (Number(r) || 0);
 const qbSkipN = r => (r && typeof r === 'object') ? (r.skipped || 0) : 0;
 // add many questions without a limit: split into batches so the server never times out; onP(done,total)
 async function qbAddChunked(qs, m, onP) {
 let added = 0, skipped = 0; const B = 200;
-for (let i = 0; i < qs.length; i += B) { const part = qs.slice(i, i + B); const r = await api('qbAdd', PW, m, part); added += qbAddedN(r); skipped += qbSkipN(r); if (onP) onP(Math.min(i + B, qs.length), qs.length); }
+for (let i = 0; i < qs.length; i += B) { const part = qs.slice(i, i + B); const r = await api('qbAdd', PW, m, part); added += qbAddedN(r); skipped += qbSkipN(r); qbNewIds(r); if (onP) onP(Math.min(i + B, qs.length), qs.length); }
 return { added, skipped };
 }
 
@@ -3004,8 +3036,8 @@ if (go) go.onclick = async () => {
 keepSt(); const m = meta(); go.disabled = true; const stop = ticker(go, '⏳');
 try {
 if (st.how === 'paste') { const r = await addBulkText(g('qbTx').value, m); msg(sumLine(r.n, r.skipped, r.nCh)); g('qbTx').value = ''; }
-else if (st.how === 'ai') { const r = await api('qbAI', PW, Object.assign(m, { topic: g('qbTp').value.trim(), n: +g('qbN').value, level: g('qbLv').value })); msg(sumLine(qbAddedN(r), qbSkipN(r), 0)); }
-else { const r = await api('qbFromPdf', PW, g('qbPdf').value, { chapter: m.chapter, board: m.board, year: m.year, section: m.section, subj: m.subj }); msg(sumLine(qbAddedN(r), qbSkipN(r), 0)); }
+else if (st.how === 'ai') { const r = await api('qbAI', PW, Object.assign(m, { topic: g('qbTp').value.trim(), n: +g('qbN').value, level: g('qbLv').value })); qbNewIds(r); msg(sumLine(qbAddedN(r), qbSkipN(r), 0)); }
+else { const r = await api('qbFromPdf', PW, g('qbPdf').value, { chapter: m.chapter, board: m.board, year: m.year, section: m.section, subj: m.subj }); qbNewIds(r); msg(sumLine(qbAddedN(r), qbSkipN(r), 0)); }
 store.del('qbc'); drawList();
 } catch (er) { msg(er.message, true); }
 stop(); go.disabled = false;
@@ -3050,10 +3082,10 @@ box.insertAdjacentHTML('afterbegin', '<div class="card" style="margin-bottom:12p
 const outB = box.querySelector('#aiChkOut'), L = 'ABCDEF';
 const qHtml = (v, cls) => '<div class="' + cls + '"><div>' + esc(v.q) + '</div><ol type="A" style="margin:4px 0 0 18px">' + v.opts.map((o, i) => '<li' + (i === v.correct ? ' style="font-weight:700;color:var(--ok)"' : '') + '>' + esc(o) + (i === v.correct ? ' ✓' : '') + '</li>').join('') + '</ol>' + (v.exp ? '<div class="small mute">💡 ' + esc(v.exp) + '</div>' : '') + '</div>';
 const UNDO = () => store.get('aiUndo', {});
-const runChk = async from => {
+const runChk = async (from, ids) => {
 const btn = box.querySelector('#aiChk'); btn.disabled = true;
 outB.insertAdjacentHTML('beforeend', '<p class="small mute aiWait">⏳ AI প্রশ্নগুলো পড়ছে আর ঠিক করছে… (৪০টা করে)</p>');
-let r; try { r = await api('qbAICheck', PW, st.sec, st.sub, from); } catch (e) { outB.querySelector('.aiWait')?.remove(); outB.insertAdjacentHTML('beforeend', '<p class="notice err">' + esc(e.message) + '</p>'); btn.disabled = false; return; }
+let r; try { r = await api('qbAICheck', PW, st.sec, st.sub, from, ids || null); } catch (e) { outB.querySelector('.aiWait')?.remove(); outB.insertAdjacentHTML('beforeend', '<p class="notice err">' + esc(e.message) + '</p>'); btn.disabled = false; return; }
 const items = r.list || [];
 // fix automatically; the old version is kept on this device so "↩ আগের মতো করো" can bring it back
 let fixed = 0;
@@ -3068,10 +3100,13 @@ items.map(x => '<div class="card aiFix" data-id="' + esc(x.id) + '" style="margi
 outB.querySelectorAll('[data-undo]').forEach(b => b.onclick = async () => { const id = b.dataset.undo, u = UNDO(); if (!u[id]) return; b.disabled = true; try { await api('qbEdit', PW, id, u[id]); delete u[id]; store.set('aiUndo', u); toast('↩ আগের মতো করা হয়েছে'); b.closest('.aiFix').style.opacity = .55; b.replaceWith(Object.assign(document.createElement('b'), { textContent: '↩ আগের প্রশ্ন ফেরত আনা হয়েছে' })); } catch (e) { toast(e.message); b.disabled = false; } });
 outB.querySelectorAll('[data-ed]').forEach(b => b.onclick = async () => { await drawList(); const e = box.querySelector('[data-qe="' + b.dataset.ed + '"]'); if (e) e.click(); });
 outB.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => askDel([b.dataset.dl], 'এই প্রশ্নটি'));
-const mc = outB.querySelector('.moreChk'); if (mc) mc.onclick = () => { mc.remove(); runChk(r.next); };
+const mc = outB.querySelector('.moreChk'); if (mc) mc.onclick = () => { mc.remove(); runChk(r.next, ids); };
+if (ids && r.next) { mc && mc.remove(); runChk(r.next, ids); return; } // new uploads: keep going by itself
 btn.disabled = false;
 };
 box.querySelector('#aiChk').onclick = () => { outB.innerHTML = ''; runChk(0); };
+if (QB_NEW.length && SITE.aiOn) { const ids = QB_NEW; QB_NEW = []; outB.innerHTML = '<p class="small" style="margin:8px 0 0">🤖 নতুন ' + ids.length + 'টা প্রশ্ন AI নিজে থেকে চেক করছে, ভুল থাকলে ঠিক করে দেবে…</p>'; runChk(0, ids); }
+else QB_NEW = [];
 }
 // ✏️ edit one question right here
 box.querySelectorAll('[data-qe]').forEach(b => b.onclick = () => {
@@ -3440,7 +3475,7 @@ const rest = t.filter(x => !used.has(x[0]));
 return out + (rest.length ? '<div class="tools">' + rest.map(tile).join('') + '</div>' : '');
 }
 function wireTools(root) {
-root.querySelectorAll('[data-ccont]').forEach(b => b.onclick = () => { if (!gateOK()) { gatePage('course'); return; } coursePage(b.dataset.ccont); });
+root.querySelectorAll('[data-ccont]').forEach(b => b.onclick = () => { coursePage(b.dataset.ccont); });
 const gd = root.querySelector('#gdBox');
 if (gd) {
 gd.querySelector('#gdOff').onclick = () => { store.set('guideOff', true); gd.remove(); };
@@ -3451,7 +3486,7 @@ if (k === 'exam') { examsPage(); return; }
 if (k === 'res') { store.set('guideRes', true); const s = document.getElementById('resSec'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
 });
 }
-root.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { const k = b.dataset.tool; if (k === 'install') { installApp(); return; } if (k === 'bookread') { if (!gateOK()) { gatePage('english'); return; } engTab = 'book'; englishPage(); return; } if (k === 'exams') { examsPage(); return; } if (k === 'results') { const s = document.getElementById('resSec'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); else navGo('home'); return; } navGo(k); });
+root.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { const k = b.dataset.tool; if (k === 'install') { installApp(); return; } if (k === 'bookread') { engTab = 'book'; englishPage(); return; } if (k === 'exams') { examsPage(); return; } if (k === 'results') { const s = document.getElementById('resSec'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); else navGo('home'); return; } navGo(k); });
 const q = root.querySelector('#qBox'); if (!q) return;
 const show = d => { const i = (+q.dataset.i || 0) + d; q.dataset.i = i; const t = q.querySelector('.qtxt'); t.classList.add('qfade'); setTimeout(() => { t.innerHTML = uktiHtml(i); t.classList.remove('qfade'); }, 250); };
 q.querySelector('.qnx').onclick = () => show(1);
@@ -3522,7 +3557,7 @@ const m = modal('<h3>' + esc(title || 'Exam') + '</h3><p class="mute">পরী�
 m.querySelector('#no').onclick = closeModal;
 m.querySelector('#go').onclick = async ev => {
 ev.target.disabled = true;
-try { const ok = await api('checkStudent', me.roll, me.token || ''); closeModal(); if (F().approval && ok.status && ok.status !== 'ok') { const m2 = getMe(); m2.status = ok.status; setMe(m2); return gatePage('home'); } takeExam(id, ok.name || me.name, me.roll); }
+try { const ok = await api('checkStudent', me.roll, me.token || ''); closeModal(); if (F().approval && ok.status && ok.status !== 'ok') { const m2 = getMe(); m2.status = ok.status; setMe(m2); paintLock(NAV_ON); return showLock(ok.status === 'rejected' ? 'শিক্ষক তোমার প্রোফাইল গ্রহণ করেননি।' : 'শিক্ষক Accept করলেই পরীক্ষা দিতে পারবে।'); } takeExam(id, ok.name || me.name, me.roll); }
 catch (er) { closeModal(); toast(er.message); }
 };
 }
@@ -3612,9 +3647,9 @@ box.querySelectorAll('[data-cps]').forEach(b => b.onclick = () => { sub = b.data
 box.querySelectorAll('[data-cpsec]').forEach(b => b.onclick = () => { store.set('cpsec', b.dataset.cpsec); coursePractice(box, 'all'); });
 if (!sub) return;
 const want = sec + '|' + sub; box.dataset.k = want;
-let L = []; try { L = (await api('qbList', sec, sub)) || []; } catch (e) { L = null; }
+let L = [], locked = false; try { L = (await api('qbList', sec, sub)) || []; } catch (e) { L = null; locked = LOCK_RE.test(e.message || ''); }
 const el = box.querySelector('#cpL'); if (!el || box.dataset.k !== want) return;
-if (L == null) { el.innerHTML = '<p class="notice err">প্রশ্ন আনা গেল না। ইন্টারনেট দেখে আবার চেষ্টা করো।</p>'; return; }
+if (L == null) { el.innerHTML = locked ? '<p class="notice">🔒 শিক্ষক Accept করলেই এই অধ্যায়গুলো দিয়ে Practice করতে পারবে।</p>' : '<p class="notice err">প্রশ্ন আনা গেল না। ইন্টারনেট দেখে আবার চেষ্টা করো।</p>'; return; }
 if (!L.length) { el.innerHTML = '<p class="small mute" style="margin:0">এই বিষয়ে প্রশ্ন ব্যাংকে এখনো প্রশ্ন নেই।</p>'; return; }
 const g = {}, nm = {}; L.forEach(x => { const k = x.ch === '' || x.ch == null || +x.ch === 0 ? 'x' : String(x.ch); (g[k] = g[k] || []).push(x); if (x.chname && !nm[k]) nm[k] = x.chname; });
 const ks = Object.keys(g).sort((a, b) => (a === 'x') - (b === 'x') || +a - +b);
